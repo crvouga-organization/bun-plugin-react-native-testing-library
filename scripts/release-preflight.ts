@@ -31,7 +31,7 @@ if (inActions && !npmToken && !oidcReady) {
     "Configure npm Trusted Publishing (do not create an Automation token):",
     "  1. https://www.npmjs.com/package/bun-plugin-react-native-testing-library → Settings → Trusted Publisher",
     "  2. Add GitHub Actions publisher:",
-    "       Organization/user: crvouga",
+    "       Organization/user: crvouga-organization",
     "       Repository: bun-plugin-react-native-testing-library",
     "       Workflow filename: ci.yml",
     "       Environment: (leave empty unless you use one)",
