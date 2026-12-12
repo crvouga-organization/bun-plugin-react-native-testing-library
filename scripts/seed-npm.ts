@@ -100,7 +100,7 @@ function nextSteps(): void {
   console.log("");
   console.log("Next: enable Trusted Publisher (do not create a granular token):");
   console.log(`  ${NPM_TRUSTED_PUBLISHER_URL}`);
-  console.log("  GitHub Actions → org/user: crvouga  repo: bun-plugin-react-native-testing-library  workflow: ci.yml");
+  console.log("  GitHub Actions → org/user: crvouga-organization  repo: bun-plugin-react-native-testing-library  workflow: ci.yml");
   console.log("");
   console.log("Then (if the baseline git tag is missing):");
   console.log(`  git tag v${NPM_SEED_VERSION}`);
