@@ -78,6 +78,11 @@ export function createReactNativePlugin(options: PluginOptions = {}): BunPlugin 
           return;
         }
 
+        // Bun 1.5 also passes relative imports inside installed packages here.
+        // Keep their own resolver unless the caller opted them into Flow transforms.
+        const importer = args.importer?.replaceAll("\\", "/") ?? "";
+        if (importer.includes("/node_modules/") && !shouldTransform(importer, config)) return;
+
         const importerDir = args.importer ? path.dirname(args.importer) : process.cwd();
         const resolved = resolvePlatformFile(args.path, importerDir, config.platform, existsSync);
 

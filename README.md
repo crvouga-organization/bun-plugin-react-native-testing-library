@@ -229,6 +229,8 @@ Smoke probe result on Bun **1.4.0** (see `test/integration/smoke-onload-result.j
   2. **Residual:** `strategy: "namespace"` rewrite into `rn-flow:` + `onLoad` for deep Flow sources that still need transforming.
   3. Asset stubs + Metro platform resolution for **user** code.
 
+Bun 1.5.0 resolves both imports and returns the transformed export. The probe checks the expected behavior on each runtime and writes its current observation to `.compat-out/smoke-onload-result.json`. The plugin keeps the namespace fallback for Bun 1.4.
+
 ## Known unsupported / stubbed surface
 
 | Surface | Behaviour |
