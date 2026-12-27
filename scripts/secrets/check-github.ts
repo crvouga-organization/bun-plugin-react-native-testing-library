@@ -9,12 +9,11 @@ import {
   printCheck,
   printObtain,
   printPopulate,
-  which,
 } from "./lib.ts";
 
 const results: CheckResult[] = [];
 
-if (!(await which("gh"))) {
+if (!Bun.which("gh")) {
   results.push({
     id: "gh-cli",
     status: "fail",
@@ -65,7 +64,7 @@ for (const entry of manifest.secrets) {
     results.push({
       id: `github:${entry.id}`,
       status: "skip",
-      message: `${entry.id} is not a GitHub Actions repo secret (local/Vault only)`,
+      message: `${entry.id} is not a GitHub Actions repo secret (local only)`,
     });
     continue;
   }
@@ -82,7 +81,6 @@ for (const entry of manifest.secrets) {
   const details = [
     `Missing Actions secret: ${ghName}`,
     `UI: https://github.com/${manifest.repo}/settings/secrets/actions`,
-    "Or sync from Vault: bun run secrets:sync -- --yes",
   ];
 
   if (entry.github.required) {

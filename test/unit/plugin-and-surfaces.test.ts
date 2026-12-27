@@ -22,6 +22,8 @@ import { createNativeModules } from "../../src/mocks/NativeModules.ts";
 import { DEFAULT_WINDOW } from "../../src/config.ts";
 import { priorityRank } from "../../src/resolve.ts";
 import path from "node:path";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 
 describe("createReactNativePlugin factory", () => {
   test("registers onResolve / onLoad hooks on a fake build", () => {
@@ -57,6 +59,34 @@ describe("createReactNativePlugin factory", () => {
     expect(resolves.length).toBeGreaterThan(0);
     expect(loads.length).toBeGreaterThan(0);
     expect(plugin.name).toBe("bun-plugin-react-native-testing-library");
+  });
+
+  test("platform resolution respects package boundaries and explicit includes", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "resolver-"));
+    try {
+      const dependency = path.join(root, "node_modules", "example");
+      const native = path.join(dependency, "runtime.native.js");
+      await Bun.write(native, "export default 'native';");
+      await Bun.write(path.join(root, "runtime.ios.js"), "export default 'app';");
+      type Resolve = (args: { path: string; importer: string }) => { path: string; namespace?: string } | undefined;
+      function resolver(include: string[]) {
+        const callbacks: Resolve[] = [];
+        createReactNativePlugin({ include, platform: "ios" }).setup!({
+          onResolve(_options: unknown, callback: Resolve) {
+            callbacks.push(callback);
+          },
+          onLoad() {},
+        } as never);
+        return (dir: string) => callbacks[0]!({ path: "./runtime", importer: path.join(dir, "index.js") });
+      }
+
+      const resolve = resolver([]);
+      expect(resolve(root)?.path).toBe(path.join(root, "runtime.ios.js"));
+      expect(resolve(dependency)).toBeUndefined();
+      expect(resolver(["/node_modules/example/"])(dependency)).toEqual({ path: native, namespace: "rn-flow" });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   test("namespace onLoad transforms a relative fixture via callbacks", async () => {

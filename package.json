@@ -66,8 +66,7 @@
     "release": "semantic-release",
     "release:dry-run": "semantic-release --dry-run",
     "secrets:doctor": "bun run scripts/secrets/doctor.ts",
-    "secrets:check": "bun run scripts/secrets/check-vault.ts && bun run scripts/secrets/check-github.ts",
-    "secrets:sync": "bun run scripts/secrets/sync-github.ts",
+    "secrets:check": "bun run scripts/secrets/check-github.ts",
     "npm:seed": "bun run scripts/seed-npm.ts",
     "gh": "open https://github.com/crvouga-organization/bun-plugin-react-native-testing-library/actions"
   },

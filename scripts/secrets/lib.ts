@@ -1,19 +1,11 @@
 /**
- * Shared helpers for Vault / GitHub secrets tooling.
+ * Release credential metadata and GitHub checks.
  * Never print secret values — only names, paths, and status.
  */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { $ } from "bun";
 
 export const root = join(import.meta.dir, "../..");
-
-export type VaultConfig = {
-  addr: string;
-  mount: string;
-  project: string;
-  config: string;
-};
 
 export type SecretObtain = {
   title: string;
@@ -25,11 +17,10 @@ export type SecretEntry = {
   id: string;
   description: string;
   required: boolean;
-  vault: { path: string; key: string };
   github: { name: string | null; required: boolean };
   local_env: string[];
   obtain: SecretObtain;
-  populate: { vault: string; github: string };
+  populate: { github: string };
 };
 
 export type ChecklistEntry = {
@@ -63,20 +54,6 @@ function parseYaml<T>(text: string): T {
   return parsed as T;
 }
 
-export async function loadVaultConfig(): Promise<VaultConfig> {
-  const path = join(root, ".vault.yaml");
-  if (!existsSync(path)) {
-    throw new Error(`Missing ${path}`);
-  }
-  const cfg = parseYaml<VaultConfig>(await Bun.file(path).text());
-  for (const key of ["addr", "mount", "project", "config"] as const) {
-    if (!cfg[key] || typeof cfg[key] !== "string") {
-      throw new Error(`.vault.yaml missing string field: ${key}`);
-    }
-  }
-  return cfg;
-}
-
 export async function loadManifest(): Promise<SecretsManifest> {
   const path = join(root, "secrets.manifest.yaml");
   if (!existsSync(path)) {
@@ -94,11 +71,6 @@ export async function loadManifest(): Promise<SecretsManifest> {
 
 export function hasFlag(argv: string[], flag: string): boolean {
   return argv.includes(flag);
-}
-
-export async function which(bin: string): Promise<boolean> {
-  const result = await $`command -v ${bin}`.quiet().nothrow();
-  return result.exitCode === 0;
 }
 
 export type CmdResult = {
@@ -136,61 +108,6 @@ export async function run(
   };
 }
 
-export function vaultEnv(cfg: VaultConfig): Record<string, string> {
-  return {
-    VAULT_ADDR: process.env.VAULT_ADDR?.trim() || cfg.addr,
-  };
-}
-
-/** Presence check: non-empty field without printing the value. */
-export async function vaultFieldPresent(
-  cfg: VaultConfig,
-  path: string,
-  key: string,
-): Promise<{ present: boolean; error?: string }> {
-  const env = vaultEnv(cfg);
-  const result = await run(["vault", "kv", "get", `-mount=${cfg.mount}`, `-field=${key}`, path], { env });
-  if (!result.ok) {
-    const err = result.stderr || result.stdout || `exit ${result.exitCode}`;
-    return { present: false, error: redactSecrets(err) };
-  }
-  if (!result.stdout.trim()) {
-    return { present: false, error: `Field ${key} is empty at ${path}` };
-  }
-  return { present: true };
-}
-
-/** Read a Vault field for piping into gh secret set. Caller must not log the value. */
-export async function vaultFieldValue(
-  cfg: VaultConfig,
-  path: string,
-  key: string,
-): Promise<{ value?: string; error?: string }> {
-  const env = vaultEnv(cfg);
-  const result = await run(["vault", "kv", "get", `-mount=${cfg.mount}`, `-field=${key}`, path], { env });
-  if (!result.ok) {
-    return {
-      error: redactSecrets(result.stderr || result.stdout || `exit ${result.exitCode}`),
-    };
-  }
-  const value = result.stdout;
-  if (!value.trim()) {
-    return { error: `Field ${key} is empty at ${path}` };
-  }
-  return { value };
-}
-
-export async function vaultTokenOk(cfg: VaultConfig): Promise<{ ok: boolean; error?: string }> {
-  const result = await run(["vault", "token", "lookup"], { env: vaultEnv(cfg) });
-  if (!result.ok) {
-    return {
-      ok: false,
-      error: redactSecrets(result.stderr || result.stdout || "vault token lookup failed"),
-    };
-  }
-  return { ok: true };
-}
-
 export async function ghSecretNames(repo: string): Promise<{ names?: string[]; error?: string }> {
   const result = await run(["gh", "secret", "list", "--repo", repo, "--json", "name"]);
   if (!result.ok) {
@@ -223,8 +140,8 @@ export function redactSecrets(text: string): string {
     .replace(/npm_[A-Za-z0-9]{20,}/g, "[REDACTED_NPM_TOKEN]")
     .replace(/ghp_[A-Za-z0-9]{20,}/g, "[REDACTED_GH_TOKEN]")
     .replace(/github_pat_[A-Za-z0-9_]{20,}/g, "[REDACTED_GH_TOKEN]")
-    .replace(/hvs\.[A-Za-z0-9_-]{20,}/g, "[REDACTED_VAULT_TOKEN]")
-    .replace(/s\.[A-Za-z0-9]{20,}/g, "[REDACTED_VAULT_TOKEN]");
+    .replace(/hvs\.[A-Za-z0-9_-]{20,}/g, "[REDACTED_TOKEN]")
+    .replace(/s\.[A-Za-z0-9]{20,}/g, "[REDACTED_TOKEN]");
 }
 
 export function printCheck(result: CheckResult): void {
@@ -259,10 +176,6 @@ export function printObtain(entry: SecretEntry | ChecklistEntry): void {
 }
 
 export function printPopulate(entry: SecretEntry): void {
-  console.log("  Populate Vault:");
-  for (const line of entry.populate.vault.trim().split("\n")) {
-    console.log(`    ${line}`);
-  }
   console.log("  Populate GitHub / local:");
   for (const line of entry.populate.github.trim().split("\n")) {
     console.log(`    ${line}`);

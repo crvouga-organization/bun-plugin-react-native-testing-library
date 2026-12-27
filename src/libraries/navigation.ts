@@ -10,7 +10,10 @@ export const safeAreaShim: LibraryShim = {
       tryRequire("react-native-safe-area-context/lib/commonjs/jest/mock", cwd);
 
     if (official) {
-      mockBoth("react-native-safe-area-context", () => official, cwd);
+      // Some Bun versions preserve the Jest mock's ESM wrapper. Consumers
+      // import its contexts and hooks as named exports.
+      const api = typeof official === "object" && "default" in official ? official.default : official;
+      mockBoth("react-native-safe-area-context", () => api, cwd);
       return;
     }
 

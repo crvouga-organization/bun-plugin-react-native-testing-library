@@ -1,5 +1,5 @@
 /**
- * Full maintainer secrets doctor: Vault + GitHub + local env + OIDC checklist.
+ * Full maintainer secrets doctor: GitHub + local env + OIDC checklist.
  * Prints linked obtain/populate instructions for anything missing.
  */
 import {
@@ -7,7 +7,6 @@ import {
   ghAuthOk,
   ghSecretNames,
   loadManifest,
-  loadVaultConfig,
   localEnvStatus,
   NPM_PACKAGE,
   NPM_PACKAGE_URL,
@@ -16,9 +15,6 @@ import {
   printCheck,
   printObtain,
   printPopulate,
-  vaultFieldPresent,
-  vaultTokenOk,
-  which,
 } from "./lib.ts";
 
 console.log("bun-plugin-react-native-testing-library secrets doctor");
@@ -28,11 +24,8 @@ console.log("Values are never printed. See docs/SECRETS.md for the full runbook.
 console.log("");
 
 const results: CheckResult[] = [];
-const cfg = await loadVaultConfig();
 const manifest = await loadManifest();
 
-console.log(`Vault: ${process.env.VAULT_ADDR?.trim() || cfg.addr}`);
-console.log(`Mount: ${cfg.mount}  project=${cfg.project}  config=${cfg.config}`);
 console.log(`Repo:  ${manifest.repo}`);
 console.log("");
 
@@ -68,19 +61,7 @@ if (npmInfo.error) {
 }
 
 // --- Tooling ---
-const hasVault = await which("vault");
-const hasGh = await which("gh");
-
-if (!hasVault) {
-  results.push({
-    id: "tool:vault",
-    status: "fail",
-    message: "vault CLI missing",
-    details: ["https://developer.hashicorp.com/vault/docs/install"],
-  });
-} else {
-  results.push({ id: "tool:vault", status: "pass", message: "vault CLI found" });
-}
+const hasGh = Bun.which("gh") !== null;
 
 if (!hasGh) {
   results.push({
@@ -91,63 +72,6 @@ if (!hasGh) {
   });
 } else {
   results.push({ id: "tool:gh", status: "pass", message: "gh CLI found" });
-}
-
-// --- Vault ---
-let vaultReady = false;
-if (hasVault) {
-  const auth = await vaultTokenOk(cfg);
-  if (!auth.ok) {
-    results.push({
-      id: "vault-auth",
-      status: "fail",
-      message: "Vault not authenticated",
-      details: [
-        auth.error ?? "token lookup failed",
-        `export VAULT_ADDR=${cfg.addr}`,
-        "vault login",
-        "https://developer.hashicorp.com/vault/docs/commands/login",
-      ],
-    });
-  } else {
-    vaultReady = true;
-    results.push({ id: "vault-auth", status: "pass", message: "Vault authenticated" });
-  }
-}
-
-if (vaultReady) {
-  for (const entry of manifest.secrets) {
-    const { present, error } = await vaultFieldPresent(cfg, entry.vault.path, entry.vault.key);
-    if (present) {
-      results.push({
-        id: `vault:${entry.id}`,
-        status: "pass",
-        message: `${entry.vault.path}#${entry.vault.key} present`,
-      });
-    } else if (entry.required) {
-      results.push({
-        id: `vault:${entry.id}`,
-        status: "fail",
-        message: `Required Vault secret missing: ${entry.id}`,
-        details: [error ?? "missing"],
-      });
-    } else {
-      results.push({
-        id: `vault:${entry.id}`,
-        status: "warn",
-        message: `Optional Vault secret missing: ${entry.id}`,
-        details: [error ?? "missing"],
-      });
-    }
-  }
-} else {
-  for (const entry of manifest.secrets) {
-    results.push({
-      id: `vault:${entry.id}`,
-      status: "skip",
-      message: `Skipped Vault check for ${entry.id} (CLI/auth unavailable)`,
-    });
-  }
 }
 
 // --- GitHub ---
@@ -211,7 +135,7 @@ for (const entry of manifest.secrets) {
       id: `github:${entry.id}`,
       status: "fail",
       message: `Required Actions secret missing: ${ghName}`,
-      details: [`https://github.com/${manifest.repo}/settings/secrets/actions`, "bun run secrets:sync -- --yes"],
+      details: [`https://github.com/${manifest.repo}/settings/secrets/actions`],
     });
   } else {
     results.push({
@@ -249,10 +173,7 @@ for (const entry of manifest.secrets) {
       id: `local:${entry.id}`,
       status: "warn",
       message: `none of ${entry.local_env.join(" / ")} set in this shell`,
-      details: [
-        "CI does not need local env. For dry-run:",
-        `  export ${entry.local_env[0]}="$(vault kv get -mount=${cfg.mount} -field=${entry.vault.key} ${entry.vault.path})"`,
-      ],
+      details: ["Supply the local credential in the current shell for dry runs."],
     });
   } else {
     printCheck({
@@ -303,21 +224,13 @@ if (failedEntries.length > 0 || requiredChecklists.length > 0) {
     }
   }
   for (const entry of manifest.secrets) {
-    const vaultFail = failedEntries.some((r) => r.id === `vault:${entry.id}`);
     const ghFail = failedEntries.some((r) => r.id === `github:${entry.id}`);
-    if (!vaultFail && !ghFail) continue;
+    if (!ghFail) continue;
     console.log("");
     console.log(`# ${entry.id} — ${entry.description}`);
     printObtain(entry);
     printPopulate(entry);
   }
-  const syncable = manifest.secrets.some((s) => s.github.name);
-  if (syncable && failedEntries.some((r) => r.id.startsWith("github:"))) {
-    console.log("");
-    console.log("After populating Vault, sync to GitHub:");
-    console.log("  bun run secrets:sync -- --yes");
-  }
-  console.log("");
   console.log("Full runbook: docs/SECRETS.md");
 }
 

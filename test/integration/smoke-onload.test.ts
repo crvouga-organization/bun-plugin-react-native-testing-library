@@ -143,21 +143,27 @@ describe("smoke: Bun node_modules onLoad pitfall", () => {
       primaryPublicApiStrategy: 'mock.module("react-native")',
       notes: [
         "On Bun 1.4.0, onLoad for node_modules paths fires but returned contents are ignored (empty/undefined exports) — oven-sh/bun#10083.",
-        "Bare package specifiers skip runtime onResolve (could_be_plugin gate).",
+        "On Bun 1.5 the same probe resolves both imports and returns the transformed export.",
         "Therefore this plugin mocks the public react-native entry via mock.module and uses namespace rewrite for residual deep loads.",
       ],
       exitCode,
     };
 
-    mkdirSync(path.join(ROOT, "test", "integration"), { recursive: true });
-    writeFileSync(
-      path.join(ROOT, "test", "integration", "smoke-onload-result.json"),
-      `${JSON.stringify(finding, null, 2)}\n`,
-    );
+    mkdirSync(path.join(ROOT, ".compat-out"), { recursive: true });
+    writeFileSync(path.join(ROOT, ".compat-out", "smoke-onload-result.json"), `${JSON.stringify(finding, null, 2)}\n`);
 
     console.log("SMOKE_FINDING=", JSON.stringify(finding, null, 2));
 
-    expect(finding.recommendedStrategy).toBe("namespace");
-    expect(finding.directOnLoadTransformsNodeModules).toBe(false);
+    // Bun 1.5 fixed the loader path. Require the precise behavior of both CI runtimes.
+    const direct = Bun.semver.satisfies(Bun.version, ">=1.5.0");
+    expect(exitCode).toBe(0);
+    expect(result.loadError).toBeNull();
+    expect(result.directLoadFired).toBe(true);
+    expect(finding.recommendedStrategy).toBe(direct ? "direct" : "namespace");
+    expect(finding.directOnLoadTransformsNodeModules).toBe(direct);
+    expect(finding.observedValue).toBe(direct ? "TRANSFORMED" : null);
+    expect(finding.observedNative).toBe(direct ? "REAL_NATIVE" : null);
+    expect(result.resolveBare).toBe(direct);
+    expect(result.resolveRelative).toBe(direct);
   }, 60_000);
 });
